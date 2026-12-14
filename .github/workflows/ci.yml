@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lint:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --all-targets -- -D warnings
+
+  test:
+    # Unit tests, mocked integration tests and the read-only CLI process tests.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --all-targets --no-fail-fast
+
+  coverage:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - name: Coverage (unit + mocked integration)
+        run: cargo llvm-cov --lcov --output-path lcov.info
+      - name: Summary
+        run: cargo llvm-cov report | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lcov
+          path: lcov.info
+
+  e2e:
+    # Unmocked: creates and updates real Windows services with a real nssm.exe.
+    # GitHub-hosted Windows runners run as Administrator.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install nssm
+        shell: pwsh
+        run: |
+          choco install nssm --no-progress -y
+          $exe = Get-ChildItem "$env:ChocolateyInstall\lib\nssm" -Recurse -Filter nssm.exe |
+            Where-Object { $_.FullName -match 'win64' } | Select-Object -First 1
+          if (-not $exe) { throw "real nssm.exe not found under chocolatey lib" }
+          "NWSU_E2E_NSSM=$($exe.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: End-to-end tests
+        run: cargo test --test e2e_real -- --ignored --test-threads=1 --nocapture
