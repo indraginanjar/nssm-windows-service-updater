@@ -58,10 +58,15 @@ jobs:
       - name: Install nssm
         shell: pwsh
         run: |
-          choco install nssm --no-progress -y
-          $exe = Get-ChildItem "$env:ChocolateyInstall\lib\nssm" -Recurse -Filter nssm.exe |
-            Where-Object { $_.FullName -match 'win64' } | Select-Object -First 1
-          if (-not $exe) { throw "real nssm.exe not found under chocolatey lib" }
-          "NWSU_E2E_NSSM=$($exe.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-      - name: End-to-end tests
+          # nssm may already be preinstalled on the runner; ignore "already installed".
+          choco install nssm --no-progress -y --ignore-package-exit-codes
+          $root = if ($env:ChocolateyInstall) { $env:ChocolateyInstall } else { 'C:\ProgramData\chocolatey' }
+          # Exclude the chocolatey shim in \bin\; we need the real executable.
+          $all = Get-ChildItem $root -Recurse -Filter nssm.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -notmatch '\\bin\\' }
+          $all | ForEach-Object { Write-Host "found: $($_.FullName)" }
+          $exe = $all | Where-Object { $_.FullName -match 'win64' } | Select-Object -First 1
+          if (-not $exe) { $exe = $all | Select-Object -First 1 }
+          if (-not $exe) { throw "real nssm.exe not found under $root" }
+          "NWSU_E2E_NSSM=$($exe.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV      - name: End-to-end tests
         run: cargo test --test e2e_real -- --ignored --test-threads=1 --nocapture
