@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0
+## 1.0.0
 
 - `list`, `backup`, `update` and `restore` commands.
 - Update one, several, all or only broken NSSM services.
