@@ -68,5 +68,6 @@ jobs:
           $exe = $all | Where-Object { $_.FullName -match 'win64' } | Select-Object -First 1
           if (-not $exe) { $exe = $all | Select-Object -First 1 }
           if (-not $exe) { throw "real nssm.exe not found under $root" }
-          "NWSU_E2E_NSSM=$($exe.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV      - name: End-to-end tests
+          "NWSU_E2E_NSSM=$($exe.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: End-to-end tests
         run: cargo test --test e2e_real -- --ignored --test-threads=1 --nocapture
