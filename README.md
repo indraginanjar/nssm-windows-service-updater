@@ -1,6 +1,6 @@
 # nssm-windows-service-updater (nwsu)
 
-[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+[![CI](https://github.com/indraginanjar/nssm-windows-service-updater/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/indraginanjar/nssm-windows-service-updater/actions/workflows/ci.yml)
 
 Repair NSSM Windows services after `nssm.exe` moved.
 
