@@ -39,7 +39,10 @@ pub fn default_log_file() -> PathBuf {
 }
 
 fn stderr_filter(verbosity: u8) -> EnvFilter {
-    EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(level_for(verbosity)))
+    // Failures are already printed to the user; the "nwsu_audit" target only feeds the log file.
+    EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| EnvFilter::new(level_for(verbosity)))
+        .add_directive("nwsu_audit=off".parse().expect("valid directive"))
 }
 
 /// Install the global subscriber. The file always records at least `info`, so

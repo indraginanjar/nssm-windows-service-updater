@@ -27,6 +27,13 @@ pub struct Cli {
     /// Do not write the audit log file
     #[arg(long, global = true)]
     pub no_log_file: bool,
+    /// Ask for Administrator rights with a UAC prompt when they are needed
+    /// (update without --dry-run, restore). Without it, such commands fail if not elevated.
+    #[arg(long, global = true)]
+    pub elevate: bool,
+    /// Internal: set on the elevated copy so its window waits before closing.
+    #[arg(long, global = true, hide = true)]
+    pub elevated_child: bool,
     /// Audit log file format
     #[arg(long, value_enum, default_value = "text", global = true)]
     pub log_format: LogFormat,
@@ -121,6 +128,15 @@ pub enum Cmd {
     },
 }
 
+/// Commands that change services need Administrator rights; `--dry-run` does not.
+pub fn needs_admin(cmd: &Cmd) -> bool {
+    match cmd {
+        Cmd::Update { dry_run, .. } => !*dry_run,
+        Cmd::Restore { .. } => true,
+        Cmd::List { .. } | Cmd::Backup { .. } => false,
+    }
+}
+
 pub fn default_backup_dir() -> PathBuf {
     PathBuf::from(std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".into()))
         .join("nwsu")
@@ -138,6 +154,26 @@ pub fn execute(
     out: &mut dyn Write,
     input: &mut dyn BufRead,
 ) -> Result<()> {
+    if needs_admin(&cli.cmd) && !sys.is_elevated() {
+        if !cli.elevate {
+            bail!(
+                "this command needs Administrator rights. Run it from an elevated \
+                 prompt, or add --elevate to request a UAC prompt."
+            );
+        }
+        info!("not elevated, requesting UAC prompt");
+        writeln!(out, "requesting Administrator rights (UAC prompt)...")?;
+        return match sys.relaunch_elevated() {
+            Ok(0) => Ok(()),
+            Ok(code) => {
+                bail!("the elevated run exited with code {code}; see its window or the audit log")
+            }
+            Err(e) => bail!(
+                "could not get Administrator rights: the UAC prompt was rejected or \
+                 could not be shown ({e})"
+            ),
+        };
+    }
     match &cli.cmd {
         Cmd::List { broken } => list(sys, out, *broken),
         Cmd::Backup { sel, dirs } => {
@@ -337,7 +373,7 @@ fn update(
             Ok(w) => print_warnings(out, &w)?,
             Err(e) => {
                 failed += 1;
-                error!(service = %s.name, error = %format!("{e:#}"), "update failed");
+                error!(target: "nwsu_audit", service = %s.name, error = %format!("{e:#}"), "update failed");
                 writeln!(out, "  FAILED: {e:#}")?;
             }
         }
@@ -434,6 +470,23 @@ mod tests {
         assert_eq!(o.file, Some(PathBuf::from("a.log")));
         assert_eq!(o.verbosity, 1);
         assert!(parse(&["list"]).log_options().file.is_some());
+    }
+
+    #[test]
+    fn admin_requirements() {
+        assert!(needs_admin(&parse(&["update", "a", "--nssm", "x"]).cmd));
+        assert!(!needs_admin(&parse(&["update", "a", "--dry-run"]).cmd));
+        assert!(needs_admin(&parse(&["restore", "f.json"]).cmd));
+        assert!(!needs_admin(&parse(&["list"]).cmd));
+        assert!(!needs_admin(&parse(&["backup", "a"]).cmd));
+    }
+
+    #[test]
+    fn elevate_flags_parse_anywhere() {
+        let c = parse(&["update", "a", "--elevate"]);
+        assert!(c.elevate && !c.elevated_child);
+        assert!(parse(&["--elevate", "restore", "f"]).elevate);
+        assert!(parse(&["list", "--elevated-child"]).elevated_child);
     }
 
     #[test]

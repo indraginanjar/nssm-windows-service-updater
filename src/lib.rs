@@ -6,6 +6,7 @@
 //! [`mock::MockSystem`] is an in-memory stand-in used by tests.
 
 pub mod cli;
+pub mod elevation;
 pub mod logging;
 pub mod mock;
 pub mod registry;

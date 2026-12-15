@@ -54,3 +54,27 @@ fn audit_log_file_is_written() {
     let text = std::fs::read_to_string(&log).unwrap();
     assert!(text.contains("nwsu started"), "log was: {text}");
 }
+
+#[test]
+fn update_needs_admin_when_not_elevated() {
+    if nwsu_core::elevation::is_elevated() {
+        return; // e.g. CI runners are Administrator; the mocked tests cover this path
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let backups = dir.path().join("b");
+    let o = nwsu()
+        .args([
+            "update",
+            "x",
+            "--yes",
+            "--nssm",
+            "x.exe",
+            "--backup-dir",
+            backups.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(!o.status.success());
+    assert!(String::from_utf8_lossy(&o.stderr).contains("needs Administrator rights"));
+    assert!(!backups.exists());
+}

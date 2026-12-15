@@ -406,3 +406,109 @@ fn restore_uses_recorded_state_and_nssm_override() {
     );
     assert!(r.is_err());
 }
+
+// ---- Administrator rights ----
+
+fn dry_nonadmin() -> MockSystem {
+    let m = fleet();
+    m.set_not_elevated();
+    m
+}
+
+#[test]
+fn update_without_admin_fails_at_once_and_writes_no_backup() {
+    let m = dry_nonadmin();
+    let dir = tempfile::tempdir().unwrap();
+    let backups = dir.path().join("backups");
+    let (r, out) = run(&m, &update_args(&backups, &["--broken", "--yes"]), "");
+    let err = r.unwrap_err().to_string();
+    assert!(
+        err.contains("Administrator") && err.contains("--elevate"),
+        "{err}"
+    );
+    assert!(m.events().is_empty());
+    assert!(!backups.exists(), "no backup dir must be created");
+    assert!(out.is_empty());
+}
+
+#[test]
+fn restore_without_admin_fails_at_once() {
+    let m = dry_nonadmin();
+    let (r, _) = run(&m, &["restore", "missing.json"], "");
+    assert!(r.unwrap_err().to_string().contains("Administrator"));
+    assert!(m.events().is_empty());
+}
+
+#[test]
+fn dry_run_list_and_backup_do_not_need_admin() {
+    let m = dry_nonadmin();
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path().to_str().unwrap();
+    run(&m, &update_args(dir.path(), &["--broken", "--dry-run"]), "")
+        .0
+        .unwrap();
+    run(&m, &["list"], "").0.unwrap();
+    run(&m, &["backup", "web", "--backup-dir", d], "")
+        .0
+        .unwrap();
+    assert!(m.events().is_empty());
+}
+
+#[test]
+fn elevate_approved_hands_over_to_elevated_copy_and_does_nothing_itself() {
+    let m = dry_nonadmin();
+    m.set_uac(Some(0));
+    let dir = tempfile::tempdir().unwrap();
+    let backups = dir.path().join("backups");
+    let (r, out) = run(
+        &m,
+        &update_args(&backups, &["--broken", "--yes", "--elevate"]),
+        "",
+    );
+    r.unwrap();
+    assert!(out.contains("UAC"));
+    assert_eq!(m.events(), ["elevate"]);
+    assert!(!backups.exists());
+}
+
+#[test]
+fn elevate_rejected_exits_with_clear_message_and_no_backup() {
+    let m = dry_nonadmin();
+    m.set_uac(None);
+    let dir = tempfile::tempdir().unwrap();
+    let backups = dir.path().join("backups");
+    let (r, _) = run(
+        &m,
+        &update_args(&backups, &["--broken", "--yes", "--elevate"]),
+        "",
+    );
+    let err = r.unwrap_err().to_string();
+    assert!(
+        err.contains("could not get Administrator rights") && err.contains("rejected"),
+        "{err}"
+    );
+    assert!(!backups.exists());
+}
+
+#[test]
+fn elevated_child_failure_is_reported() {
+    let m = dry_nonadmin();
+    m.set_uac(Some(1));
+    let (r, _) = run(&m, &["restore", "x.json", "--elevate"], "");
+    assert!(r.unwrap_err().to_string().contains("exited with code 1"));
+}
+
+#[test]
+fn elevate_flag_is_ignored_when_already_admin() {
+    let m = fleet();
+    let dir = tempfile::tempdir().unwrap();
+    run(
+        &m,
+        &update_args(dir.path(), &["worker", "--yes", "--elevate"]),
+        "",
+    )
+    .0
+    .unwrap();
+    assert!(!m.events().contains(&"elevate".to_string()));
+    assert_eq!(image(&m, "worker"), format!("\"{NEW}\""));
+}

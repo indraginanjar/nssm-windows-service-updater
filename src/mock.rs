@@ -17,6 +17,9 @@ struct State {
     install_failures: u32,
     stuck: HashSet<String>,
     fail_start: bool,
+    not_elevated: bool,
+    /// None = UAC rejected; Some(code) = elevated child exits with code.
+    uac: Option<i32>,
 }
 
 /// Fake machine. Records every mutating call in [`MockSystem::events`].
@@ -156,6 +159,18 @@ impl MockSystem {
         self
     }
 
+    /// Pretend the process is not elevated (default: elevated).
+    pub fn set_not_elevated(&self) -> &Self {
+        self.st().not_elevated = true;
+        self
+    }
+
+    /// Outcome of a UAC re-launch: Some(exit_code) or None for rejected.
+    pub fn set_uac(&self, outcome: Option<i32>) -> &Self {
+        self.st().uac = outcome;
+        self
+    }
+
     pub fn events(&self) -> Vec<String> {
         self.st().events.clone()
     }
@@ -262,6 +277,19 @@ impl System for MockSystem {
 
     fn file_exists(&self, path: &Path) -> bool {
         self.st().files.contains(path)
+    }
+
+    fn is_elevated(&self) -> bool {
+        !self.st().not_elevated
+    }
+
+    fn relaunch_elevated(&self) -> Result<i32> {
+        let mut s = self.st();
+        s.events.push("elevate".into());
+        match s.uac {
+            Some(code) => Ok(code),
+            None => bail!("The operation was canceled by the user"),
+        }
     }
 
     fn sleep(&self, _d: Duration) {}

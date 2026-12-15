@@ -10,6 +10,7 @@ src/system.rs    `System` trait + `RealSystem` (registry, sc.exe, nssm.exe)
 src/mock.rs      `MockSystem`: in-memory System for tests
 src/registry.rs  lossless JSON dump / restore of a registry key tree
 src/logging.rs   stderr + audit log file setup (tracing)
+src/elevation.rs  Administrator check and UAC re-launch (Win32)
 ```
 
 All machine access goes through the `System` trait. Everything above it is plain logic and can be tested without a real machine. Add a new OS interaction as a `System` method, implement it in `RealSystem` and `MockSystem`.

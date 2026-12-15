@@ -33,6 +33,11 @@ pub trait System {
     /// Replace the service's `Parameters` tree and write the given top-level values.
     fn apply_config(&self, name: &str, parameters: &KeyDump, values: &[Value]) -> Result<()>;
     fn file_exists(&self, path: &Path) -> bool;
+    /// True if the process has Administrator rights.
+    fn is_elevated(&self) -> bool;
+    /// Re-run this program elevated (UAC prompt), wait, and return its exit code.
+    /// Errors if the prompt is rejected or cannot be shown.
+    fn relaunch_elevated(&self) -> Result<i32>;
     fn sleep(&self, d: Duration) {
         std::thread::sleep(d);
     }
@@ -143,6 +148,14 @@ impl System for RealSystem {
 
     fn file_exists(&self, path: &Path) -> bool {
         path.is_file()
+    }
+
+    fn is_elevated(&self) -> bool {
+        crate::elevation::is_elevated()
+    }
+
+    fn relaunch_elevated(&self) -> Result<i32> {
+        crate::elevation::relaunch_elevated()
     }
 }
 

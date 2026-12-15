@@ -6,7 +6,7 @@ Repair NSSM Windows services after `nssm.exe` moved.
 
 Tools such as Grafana often upgrade by deleting the old `nssm.exe` folder and installing a new one. Every NSSM service that still points to the old folder then fails to start. `nwsu` finds those services, backs up their configuration, removes them, and re-creates them with a `nssm.exe` you choose. You can update one service, several, or all of them.
 
-Windows only. Needs Administrator rights for `update` and `restore`.
+Windows only. `update` and `restore` need Administrator rights (see [Administrator rights](#administrator-rights)).
 
 ## Install
 
@@ -54,7 +54,7 @@ Services that already use the new `nssm.exe` are skipped unless you pass `--forc
 
 `restore` options: `--nssm PATH` (default: the nssm recorded in the backup, else `PATH`), `--replace` (delete an existing service first), `--no-start`.
 
-Global options: `-v`/`-vv`/`-vvv`, `--log-file`, `--no-log-file`, `--log-format text|json`. See [Logging](#logging).
+Global options: `--elevate`, `-v`/`-vv`/`-vvv`, `--log-file`, `--no-log-file`, `--log-format text|json`. See [Administrator rights](#administrator-rights) and [Logging](#logging).
 
 ## What `update` does, per service
 
@@ -71,6 +71,20 @@ nwsu restore C:\ProgramData\nwsu\backups\<name>-<timestamp>.json --nssm "C:\path
 ```
 
 Backups default to `%ProgramData%\nwsu\backups`.
+
+## Administrator rights
+
+`update` (without `--dry-run`) and `restore` change services, so they need an elevated process. `nwsu` checks this first, before it reads or writes anything, so a refused run leaves no backup files behind.
+
+- **Not elevated, no `--elevate`:** exits at once with `this command needs Administrator rights...`.
+- **With `--elevate`:** shows a UAC prompt and re-runs the same command in an elevated console window. Answer the y/N question and read the output there. The window waits for Enter before closing. The original console exits with the elevated run's result.
+- **UAC rejected or unavailable:** exits at once with `could not get Administrator rights...`.
+
+```powershell
+nwsu update --broken --nssm "C:\path\to\nssm.exe" --elevate
+```
+
+`list`, `backup` and `update --dry-run` never need Administrator rights, and `--elevate` is ignored when you are already elevated.
 
 ## Logging
 
